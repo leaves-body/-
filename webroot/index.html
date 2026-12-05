@@ -1,0 +1,1221 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>K70U 智能省电流畅调度</title>
+<style>
+  :root{
+    --bg:#f2f4f8; --card:#fff; --card2:#f7f9fc; --line:#e6eaf1;
+    --fg:#141922; --sub:#667286; --accent:#3b6df6; --accent-fg:#fff;
+    --ok:#0f9d6a; --warn:#e08600; --danger:#e5484d;
+    --shadow:0 1px 3px rgba(20,32,60,.06),0 6px 18px rgba(20,32,60,.06);
+    --hdr:#f2f4f8; --nav:rgba(255,255,255,.92);
+    --hairline:rgba(0,0,0,.08); --kbg:#e7e8ec;
+    --r:18px;
+  }
+  @media (prefers-color-scheme: dark){
+    :root:not([data-theme="light"]){
+      --bg:#0d1016; --card:#171c26; --card2:#1e2531; --line:#2a3242;
+      --fg:#e9eef7; --sub:#96a2b5; --accent:#6d95ff; --accent-fg:#0a1220;
+      --ok:#3ddc97; --warn:#ffb84d; --danger:#ff6b6f;
+      --shadow:0 1px 3px rgba(0,0,0,.3),0 8px 22px rgba(0,0,0,.34);
+      --hdr:#0d1016; --nav:rgba(30,33,41,.94);
+      --hairline:rgba(255,255,255,.08); --kbg:#2d323d;
+    }
+  }
+  :root[data-theme="dark"]{
+    --bg:#0d1016; --card:#171c26; --card2:#1e2531; --line:#2a3242;
+    --fg:#e9eef7; --sub:#96a2b5; --accent:#6d95ff; --accent-fg:#0a1220;
+    --ok:#3ddc97; --warn:#ffb84d; --danger:#ff6b6f;
+    --shadow:0 1px 3px rgba(0,0,0,.3),0 8px 22px rgba(0,0,0,.34);
+    --hdr:#0d1016; --nav:rgba(30,33,41,.94);
+    --hairline:rgba(255,255,255,.08); --kbg:#2d323d;
+    color-scheme:dark;
+  }
+  :root[data-theme="light"]{color-scheme:light}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{margin:0;background:var(--bg);color:var(--fg);
+       font-family:-apple-system,BlinkMacSystemFont,"MiSans","PingFang SC","Noto Sans CJK SC",sans-serif;
+       font-size:14px;line-height:1.55;padding-bottom:calc(96px + env(safe-area-inset-bottom))}
+
+  /* ---------- 顶栏 ---------- */
+  .topbar{position:sticky;top:0;z-index:60;display:flex;align-items:center;gap:10px;
+          padding:max(11px,env(safe-area-inset-top)) 14px 11px;
+          background:var(--hdr);border-bottom:1px solid var(--line)}
+  .logo{width:36px;height:36px;flex:none;border-radius:12px;overflow:hidden;
+        background:linear-gradient(145deg,#3277f6,#5b5cee 52%,#8b5cf6);
+        box-shadow:inset 0 0 0 1px rgba(255,255,255,.14),0 3px 10px rgba(75,82,220,.2)}
+  .logo svg{display:block;width:100%;height:100%}
+  .logo .lg-frame,.logo .lg-pin{fill:none;stroke:#fff;stroke-linecap:round;stroke-linejoin:round}
+  .logo .lg-frame{stroke-width:1.5;opacity:.24}
+  .logo .lg-pin{stroke-width:1.6;opacity:.48}
+  .logo .lg-flow{fill:none;stroke:#fff;stroke-width:4.8;stroke-linecap:round;stroke-linejoin:round}
+  .tt{flex:1;min-width:0}
+  .tt b{display:block;font-size:15.5px;font-weight:700;line-height:1.25}
+  .tt span{display:block;font-size:11px;color:var(--sub);white-space:nowrap;
+           overflow:hidden;text-overflow:ellipsis}
+  .pill{flex:none;display:inline-flex;align-items:center;gap:6px;padding:6px 11px;border-radius:999px;
+        background:var(--card);border:1px solid var(--line);font-size:11px;font-weight:700;color:var(--sub)}
+  .pill .dot{width:7px;height:7px;border-radius:50%;background:var(--sub)}
+  .pill.live .dot{background:var(--ok);box-shadow:0 0 0 3px color-mix(in srgb,var(--ok) 22%,transparent)}
+  .iconbtn{flex:none;width:34px;height:34px;border-radius:11px;border:1px solid var(--line);
+           background:var(--card);color:var(--sub);cursor:pointer;display:flex;
+           align-items:center;justify-content:center}
+  .iconbtn:active{transform:scale(.93)}
+
+  /* ---------- 页面 ---------- */
+  .page{display:none;padding:14px 14px 8px}
+  .page.on{display:block;animation:fade .12s linear}
+  @keyframes fade{from{opacity:.6}to{opacity:1}}
+
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);
+        padding:15px;margin-bottom:12px;box-shadow:var(--shadow)}
+  .card h2{margin:0 0 12px;font-size:12px;font-weight:700;color:var(--sub);
+           letter-spacing:.9px;text-transform:uppercase;display:flex;align-items:center;gap:8px}
+  .card h2::before{content:"";width:3px;height:13px;border-radius:2px;background:var(--accent)}
+  .card h2 .rt{margin-left:auto;font-size:11px;font-weight:600;text-transform:none;letter-spacing:0}
+
+  /* 模式大卡 */
+  .mode-card{position:relative;overflow:hidden;border-radius:22px;padding:20px 18px 18px;
+        margin-bottom:12px;color:#fff;
+        background:linear-gradient(135deg,var(--accent),#7a5cff 58%,#9b6bff);
+        box-shadow:0 10px 28px color-mix(in srgb,var(--accent) 32%,transparent)}
+  .mode-card .eyebrow{font-size:10.5px;letter-spacing:2px;text-transform:uppercase;opacity:.82;font-weight:700}
+  .mode-card .big{font-size:27px;font-weight:800;line-height:1.2;margin:5px 0 3px}
+  .mode-card .sub{font-size:12px;opacity:.9;margin-bottom:15px}
+  .mode-card .glyph{position:absolute;right:12px;top:12px;width:96px;height:96px;
+        color:#fff;opacity:.18;pointer-events:none}
+  .mode-card .glyph svg{display:block;width:100%;height:100%}
+  .mode-card .glyph .lg-frame,.mode-card .glyph .lg-pin{fill:none;stroke:currentColor;
+        stroke-linecap:round;stroke-linejoin:round}
+  .mode-card .glyph .lg-frame{stroke-width:1.5;opacity:.55}
+  .mode-card .glyph .lg-pin{stroke-width:1.6;opacity:.75}
+  .mode-card .glyph .lg-flow{fill:none;stroke:currentColor;stroke-width:4.8;
+        stroke-linecap:round;stroke-linejoin:round}
+  .chips{display:flex;flex-wrap:wrap;gap:7px}
+  .chip{padding:5px 11px;border-radius:999px;font-size:11px;font-weight:600;
+        background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.22)}
+
+  /* 模式磁贴 */
+  .modes{display:grid;grid-template-columns:repeat(2,1fr);gap:9px;margin-bottom:12px}
+  .mode{position:relative;text-align:left;border:1.5px solid var(--line);background:var(--card);
+        border-radius:16px;padding:13px 13px 12px;cursor:pointer;color:var(--fg);
+        transition:transform .12s ease,border-color .12s ease}
+  .mode:active{transform:scale(.97)}
+  .mode .ic{font-size:19px;line-height:1}
+  .mode .nm{font-size:13.5px;font-weight:700;margin:7px 0 2px}
+  .mode .ds{font-size:10.5px;color:var(--sub);line-height:1.45}
+  .mode.on{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 9%,var(--card))}
+  .mode.on::after{content:"✓";position:absolute;top:10px;right:11px;width:19px;height:19px;
+        border-radius:50%;background:var(--accent);color:var(--accent-fg);
+        font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center}
+
+  .warnbox{display:none;margin-bottom:12px;padding:12px 14px;border-radius:14px;
+        background:color-mix(in srgb,var(--warn) 12%,transparent);
+        border:1px solid color-mix(in srgb,var(--warn) 36%,transparent);font-size:12px;line-height:1.6}
+  .warnbox b{color:var(--warn)}
+
+  /* 实时遥测条 */
+  .meter{margin-bottom:10px}
+  .meter:last-child{margin-bottom:0}
+  .meter-hd{display:flex;justify-content:space-between;align-items:baseline;font-size:12px;margin-bottom:4px}
+  .meter-hd b{font-weight:700;color:var(--fg)}
+  .meter-hd span{font-size:11px;color:var(--sub);font-family:ui-monospace,Consolas,monospace}
+  .bar-track{height:8px;border-radius:99px;background:var(--card2);border:1px solid var(--line);overflow:hidden;position:relative}
+  .bar-fill{height:100%;border-radius:99px;background:linear-gradient(90deg,var(--accent),#7a5cff);transition:width .35s ease}
+  .bar-fill.gpu{background:linear-gradient(90deg,#0f9d6a,#3ddc97)}
+  .sparkbox{margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
+  .spark-hd{display:flex;justify-content:space-between;font-size:11px;color:var(--sub);margin-bottom:6px}
+  .spark-svg{width:100%;height:56px;display:block;background:var(--card2);border-radius:10px;border:1px solid var(--line)}
+
+  /* 状态行 */
+  .row{display:flex;align-items:center;gap:10px;padding:11px 3px;border-bottom:1px solid var(--line)}
+  .row:last-child{border-bottom:none}
+  .row .d{width:8px;height:8px;border-radius:50%;background:var(--sub);flex:none}
+  .row .d.ok{background:var(--ok)} .row .d.warn{background:var(--warn)} .row .d.bad{background:var(--danger)}
+  .row .k{flex:1;font-size:12.5px;color:var(--sub)}
+  .row .v{font-size:13px;font-weight:650;text-align:right;max-width:58%;
+          white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+  /* 开关 */
+  .switchrow{display:flex;align-items:center;gap:10px;padding:11px 3px;border-bottom:1px solid var(--line)}
+  .switchrow:last-child{border-bottom:none}
+  .switchrow .k{flex:1;font-size:12.5px;color:var(--sub)}
+  .switchrow .k b{display:block;font-size:13px;color:var(--fg);font-weight:650}
+  .sw{position:relative;flex:none;width:46px;height:27px;border-radius:999px;
+      background:var(--line);border:none;cursor:pointer;transition:background .2s ease}
+  .sw::after{content:"";position:absolute;top:2.5px;left:2.5px;width:22px;height:22px;border-radius:50%;
+      background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:transform .2s ease}
+  .sw.on{background:var(--ok)}
+  .sw.on::after{transform:translateX(19px)}
+
+  /* 表单 */
+  .field{display:flex;align-items:center;gap:8px;padding:9px 3px;border-bottom:1px solid var(--line)}
+  .field:last-child{border-bottom:none}
+  .field label{flex:1;font-size:12.5px;color:var(--sub)}
+  .fv{font-size:12px;font-weight:700;color:var(--accent);flex:none}
+  .arrow{color:var(--sub);font-size:12px;flex:none}
+  .numin,.txtin{font-family:inherit;font-size:13px;font-weight:650;
+         color:var(--fg);background:var(--card2);border:1px solid var(--line);
+         border-radius:10px;padding:7px 8px;outline:none}
+  .numin{width:62px;text-align:center;padding:7px 4px}
+  .txtin{flex:1;min-width:0}
+  input[type=time],select{font-family:inherit;font-size:13px;font-weight:650;color:var(--fg);
+      background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:7px 8px;
+      min-width:86px;outline:none}
+  input[type=time]:focus,select:focus,.numin:focus,.txtin:focus{border-color:var(--accent)}
+
+  /* 分应用列表 */
+  .app-item{display:flex;align-items:center;gap:8px;padding:10px 2px;border-bottom:1px solid var(--line)}
+  .app-item:last-child{border-bottom:none}
+  .app-pkg{flex:1;min-width:0;font-size:12px;font-weight:600;word-break:break-all}
+  .pill-tag{padding:3px 9px;border-radius:999px;font-size:11px;font-weight:700;flex:none}
+  .pill-tag.performance{background:color-mix(in srgb,var(--danger) 15%,transparent);color:var(--danger)}
+  .pill-tag.balanced{background:color-mix(in srgb,var(--accent) 15%,transparent);color:var(--accent)}
+  .pill-tag.powersave{background:color-mix(in srgb,var(--ok) 15%,transparent);color:var(--ok)}
+  .mini-btn{padding:5px 9px;font-size:11px;border-radius:8px;flex:none}
+
+  /* 悬浮保存条 */
+  .savebar{position:fixed;left:16px;right:16px;bottom:calc(88px + env(safe-area-inset-bottom));
+           z-index:65;display:none;align-items:center;gap:8px;
+           padding:10px 12px;border-radius:16px;background:var(--card);
+           border:1px solid var(--line);box-shadow:0 12px 32px rgba(10,20,40,.18)}
+  .savebar.on{display:flex}
+  .savebar .sb-txt{flex:1;min-width:0;font-size:10.5px;color:var(--sub);
+                   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .savebar .sb-txt b{display:block;font-size:12.5px;color:var(--fg)}
+  .savebar button{padding:9px 15px;font-size:12.5px;border-radius:11px;flex:none}
+
+  /* 按钮 */
+  .actions{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+  .actions.tri{grid-template-columns:repeat(3,1fr)}
+  button{font-family:inherit;font-size:13px;font-weight:600;cursor:pointer;border-radius:13px;
+         border:1px solid var(--line);background:var(--card2);color:var(--fg);padding:11px 8px;
+         transition:transform .12s ease}
+  button:active{transform:scale(.97)}
+  button.ghost{background:transparent}
+  button.danger{color:var(--danger);border-color:color-mix(in srgb,var(--danger) 34%,transparent)}
+  button.primary{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+  button:disabled,input:disabled,select:disabled,.sw:disabled{opacity:.45;cursor:not-allowed}
+
+  /* 日志页 */
+  .segment{display:flex;background:var(--card2);border:1px solid var(--line);
+           border-radius:13px;padding:4px;gap:4px;margin-bottom:10px}
+  .segment button{flex:1;border:none;background:transparent;padding:9px 6px;border-radius:10px;
+                  font-size:12.5px;color:var(--sub)}
+  .segment button.on{background:var(--card);color:var(--fg);font-weight:700;
+                     box-shadow:0 2px 8px rgba(20,32,60,.1)}
+  .logbar{display:flex;align-items:center;gap:7px;margin-bottom:9px;flex-wrap:wrap}
+  .logbar button{padding:8px 12px;font-size:12px;border-radius:10px;flex:none}
+  .logbar .auto{margin-left:auto;display:flex;align-items:center;gap:6px;font-size:11px;color:var(--sub)}
+  .logbar .auto input{accent-color:var(--accent);width:15px;height:15px}
+  .logview{background:#0c1017;color:#b9c5d6;border-radius:14px;padding:12px;
+           font-family:ui-monospace,"SF Mono",Consolas,Menlo,monospace;font-size:11px;line-height:1.65;
+           white-space:pre-wrap;word-break:break-all;height:400px;overflow:auto;
+           border:1px solid var(--line);margin:0}
+  .logview .ph{color:#5c6a80}
+
+  /* GPU 滑块 */
+  .sliderbox{padding:6px 2px 2px}
+  .sliderhead{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:10px}
+  .sliderhead .val{font-size:24px;font-weight:800;color:var(--accent)}
+  .sliderhead .unit{font-size:11px;color:var(--sub);margin-left:4px}
+  .sliderhead .cur{font-size:11px;color:var(--sub)}
+  input[type=range]{width:100%;height:34px;-webkit-appearance:none;appearance:none;background:transparent}
+  input[type=range]::-webkit-slider-runnable-track{height:8px;border-radius:99px;
+        background:linear-gradient(to right,var(--accent) var(--pct,55%),var(--line) var(--pct,55%))}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;
+        width:26px;height:26px;border-radius:50%;background:#fff;border:2px solid var(--accent);
+        margin-top:-9px;box-shadow:0 2px 6px rgba(20,32,60,.25);cursor:pointer}
+  .presets{display:flex;gap:7px;margin:10px 0}
+  .presets button{flex:1;padding:9px 4px;font-size:12px;border-radius:11px}
+  .presets button.on{border-color:var(--accent);color:var(--accent);
+        background:color-mix(in srgb,var(--accent) 10%,transparent)}
+
+  pre.term{background:var(--card2);border:1px solid var(--line);border-radius:13px;padding:12px;
+      font-size:11px;line-height:1.6;white-space:pre-wrap;word-break:break-all;
+      max-height:320px;overflow:auto;color:var(--sub);margin:11px 0 0}
+  .hint{font-size:11px;color:var(--sub);margin:11px 3px 0;line-height:1.65}
+  .tag{display:inline-block;padding:3px 10px;border-radius:8px;font-size:11px;font-weight:600;
+       background:var(--card2);color:var(--sub);border:1px solid var(--line);margin:0 5px 5px 0}
+  code{background:var(--card2);padding:1.5px 6px;border-radius:6px;font-size:11px;
+       font-family:ui-monospace,Consolas,Menlo,monospace}
+
+  /* ---------- 底部 TabBar ---------- */
+  .tabbar{position:fixed;left:16px;right:16px;bottom:calc(14px + env(safe-area-inset-bottom));
+          z-index:70;display:flex;align-items:center;justify-content:space-between;
+          background:var(--card);border:1px solid var(--hairline);border-radius:30px;
+          padding:9px 8px 7px;
+          box-shadow:0 2px 8px rgba(10,20,40,.08)}
+  .tab-item{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;
+            border:none;background:transparent;cursor:pointer;padding:0;
+            color:var(--fg);font-size:11px;font-weight:700;letter-spacing:.2px;position:relative}
+  .tab-item:active{opacity:.55}
+  .tab-item .ic{width:54px;height:28px;border-radius:15px;display:flex;
+                align-items:center;justify-content:center}
+  .tab-item .ib{position:relative;width:24px;height:24px}
+  .tab-item svg{width:24px;height:24px;display:block;fill:currentColor}
+  .tab-item.on{color:var(--accent)}
+  .tab-item .badge{position:absolute;top:-5px;right:-10px;min-width:17px;height:17px;
+        padding:0 4px;border-radius:10px;color:#fff;font-size:10px;font-weight:700;
+        display:flex;align-items:center;justify-content:center;line-height:1;
+        border:2px solid var(--card);font-style:normal}
+  .tab-item .badge.blue{background:#4d7cfe}
+  .tab-item .badge.red{background:#ff3b30}
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="logo" role="img" aria-label="K70U SmartGov">
+    <svg viewBox="0 0 48 48" aria-hidden="true">
+      <rect class="lg-frame" x="8" y="8" width="32" height="32" rx="10"/>
+      <path class="lg-pin" d="M18 5.5V8M24 5.5V8M30 5.5V8M18 40V42.5M24 40V42.5M30 40V42.5M5.5 18H8M5.5 24H8M5.5 30H8M40 18H42.5M40 24H42.5M40 30H42.5"/>
+      <path class="lg-flow" d="M34 13H22A6 6 0 0 0 22 25H26A6 6 0 0 1 26 37H14"/>
+      <circle cx="34" cy="13" r="2.35" fill="#8df4ff"/>
+      <circle cx="14" cy="37" r="2.35" fill="#e4d8ff"/>
+    </svg>
+  </div>
+  <div class="tt">
+    <b>K70U SmartGov <span style="font-size:10px;font-weight:600;color:var(--accent)">v2.0.14</span></b>
+    <span id="hdrSub">天玑 9300+ · 实时遥测 · 分应用调度 · 全参数可还原</span>
+  </div>
+  <div class="pill" id="heroBadge"><i class="dot"></i>读取中…</div>
+  <button class="iconbtn" id="bRefresh" title="刷新状态">
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+         stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M21 12a9 9 0 1 1-2.6-6.4"/><polyline points="21 3 21 9 15 9"/>
+    </svg>
+  </button>
+</header>
+
+<!-- ==================== 状态 ==================== -->
+<main class="page on" id="pg-status">
+  <div class="mode-card">
+    <div class="glyph" aria-hidden="true">
+      <svg viewBox="0 0 48 48">
+        <rect class="lg-frame" x="8" y="8" width="32" height="32" rx="10"/>
+        <path class="lg-pin" d="M18 5.5V8M24 5.5V8M30 5.5V8M18 40V42.5M24 40V42.5M30 40V42.5M5.5 18H8M5.5 24H8M5.5 30H8M40 18H42.5M40 24H42.5M40 30H42.5"/>
+        <path class="lg-flow" d="M34 13H22A6 6 0 0 0 22 25H26A6 6 0 0 1 26 37H14"/>
+        <circle cx="34" cy="13" r="2.35" fill="currentColor"/>
+        <circle cx="14" cy="37" r="2.35" fill="currentColor"/>
+      </svg>
+    </div>
+    <div class="eyebrow">CURRENT MODE</div>
+    <div class="big" id="bigMode">—</div>
+    <div class="sub" id="bigSub">正在读取运行状态…</div>
+    <div class="chips">
+      <span class="chip" id="chipBatt">电量 —</span>
+      <span class="chip" id="chipTemp">温度 —</span>
+      <span class="chip" id="chipPower">功率 —</span>
+      <span class="chip" id="chipDaemon">守护 —</span>
+    </div>
+  </div>
+
+  <div class="modes">
+    <button class="mode" data-p="auto" id="p_auto">
+      <div class="ic">🤖</div><div class="nm">自动（场景）</div>
+      <div class="ds">时间 / 电量 / 充电 / 分应用 自动切档</div>
+    </button>
+    <button class="mode" data-p="balanced" id="p_balanced">
+      <div class="ic">⚖️</div><div class="nm">均衡 · 日常</div>
+      <div class="ds">流畅与功耗平衡，适合日常使用</div>
+    </button>
+    <button class="mode" data-p="powersave" id="p_powersave">
+      <div class="ic">🔋</div><div class="nm">省电</div>
+      <div class="ds">大核封顶 + GPU 限频，更省更凉</div>
+    </button>
+    <button class="mode" data-p="performance" id="p_performance">
+      <div class="ic">🚀</div><div class="nm">性能 · 游戏</div>
+      <div class="ds">全部解封满血输出，120s 防掉档</div>
+    </button>
+  </div>
+
+  <div class="warnbox" id="lockWarn">
+    <b>⚠ 档位已锁定</b><br>
+    当前锁在 <span id="lockName">—</span>，前台游戏与分应用规则<b>不会</b>自动切档。想恢复自动，点「自动（场景）」。
+  </div>
+
+  <!-- 实时三簇 + GPU + 温度波形 -->
+  <div class="card">
+    <h2>实时遥测
+      <span class="rt">
+        <select id="liveInterval" style="min-width:74px;padding:3px 6px;font-size:11px">
+          <option value="0">手动刷新</option>
+          <option value="2000">2s 实时</option>
+          <option value="5000">5s 刷新</option>
+          <option value="15000">15s 刷新</option>
+        </select>
+      </span>
+    </h2>
+    <div id="clusterMeters">
+      <div class="meter">
+        <div class="meter-hd"><b>小核簇 / 中核簇 / 大核簇</b><span>读取中…</span></div>
+        <div class="bar-track"><div class="bar-fill" style="width:0%"></div></div>
+      </div>
+    </div>
+    <div class="meter" style="margin-top:10px">
+      <div class="meter-hd"><b>GPU (Mali-G720)</b><span id="gpuMeterTxt">—</span></div>
+      <div class="bar-track"><div class="bar-fill gpu" id="gpuMeterBar" style="width:0%"></div></div>
+    </div>
+    <div class="sparkbox">
+      <div class="spark-hd">
+        <span>CPU / 电池温度趋势</span>
+        <span id="sparkVal">CPU —°C · 电池 —°C</span>
+      </div>
+      <svg class="spark-svg" id="sparkSvg" viewBox="0 0 300 56" preserveAspectRatio="none"></svg>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>运行状态</h2>
+    <div class="row"><i class="d" id="d_profile"></i><div class="k">当前档位</div><div class="v" id="s_profile">—</div></div>
+    <div class="row"><i class="d" id="d_enabled"></i><div class="k">模块状态</div><div class="v" id="s_enabled">—</div></div>
+    <div class="row"><i class="d" id="d_source"></i><div class="k">调度来源</div><div class="v" id="s_source">—</div></div>
+    <div class="row"><i class="d" id="d_batt"></i><div class="k">屏幕 / 电量</div><div class="v" id="s_batt">—</div></div>
+    <div class="row"><i class="d" id="d_temp"></i><div class="k">CPU / 电池温度</div><div class="v" id="s_temp">—</div></div>
+    <div class="row"><i class="d" id="d_fg"></i><div class="k">当前前台</div><div class="v" id="s_fg">—</div></div>
+    <div class="row"><i class="d" id="d_daemon"></i><div class="k">场景守护</div><div class="v" id="s_daemon">—</div></div>
+    <div class="row"><i class="d" id="d_gpu"></i><div class="k">GPU 控制</div><div class="v" id="s_gpu">—</div></div>
+    <div class="row"><i class="d" id="d_hold"></i><div class="k">游戏保持</div><div class="v" id="s_hold">—</div></div>
+    <p class="hint">绿点 = 正常运行 · 橙点 = 待机/未激活 · 红点 = 异常或已停用</p>
+  </div>
+</main>
+
+<!-- ==================== 分应用策略 ==================== -->
+<main class="page" id="pg-apps">
+  <div class="card">
+    <h2>当前前台快捷添加</h2>
+    <div class="row" style="padding-top:2px">
+      <i class="d ok"></i>
+      <div class="k">前台包名</div>
+      <div class="v" id="appFgPkg">—</div>
+    </div>
+    <div class="actions tri" style="margin-top:10px">
+      <button class="mini-btn" id="bFgPerf">🚀 设为性能</button>
+      <button class="mini-btn" id="bFgBal">⚖️ 设为均衡</button>
+      <button class="mini-btn" id="bFgSave">🔋 设为省电</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>添加 / 修改应用规则</h2>
+    <div class="field">
+      <input class="txtin" type="text" id="inPkg" placeholder="输入包名，如 tv.danmaku.bili">
+      <select id="selAppMode" style="min-width:86px">
+        <option value="performance">性能</option>
+        <option value="balanced">均衡</option>
+        <option value="powersave">省电</option>
+      </select>
+      <button class="primary mini-btn" id="bAddApp">添加</button>
+    </div>
+    <div style="margin-top:10px;display:flex;gap:8px;align-items:center">
+      <input class="txtin" type="text" id="inAppSearch" placeholder="搜索已安装第三方应用…">
+      <button class="ghost mini-btn" id="bLoadPkgs">加载应用列表</button>
+    </div>
+    <div id="installedList" style="max-height:200px;overflow:auto;margin-top:8px"></div>
+    <p class="hint">分应用规则保存在 <code>app_profiles.cfg</code>，优先级高于通用充电/夜间规则。</p>
+  </div>
+
+  <div class="card">
+    <h2>已配置的独立策略 <span class="rt" id="appRuleCount">0 项</span></h2>
+    <div id="appRuleList"><p class="hint" style="margin:0">暂无独立规则（内置 GAME_PKGS 仍自动生效）。</p></div>
+  </div>
+</main>
+
+<!-- ==================== GPU ==================== -->
+<main class="page" id="pg-gpu">
+  <div class="card">
+    <h2>GPU 频率锁定</h2>
+    <div class="sliderbox">
+      <div class="sliderhead">
+        <div><span class="val" id="gpuVal">55</span><span class="unit">%</span></div>
+        <div class="cur" id="gpuCur">当前上限：读取中…</div>
+      </div>
+      <input type="range" id="gpuSlider" min="10" max="100" step="5" value="55" style="--pct:55%">
+      <div class="presets" id="gpuPresets">
+        <button data-v="35">35%</button>
+        <button data-v="55" class="on">55%</button>
+        <button data-v="75">75%</button>
+        <button data-v="100">100%</button>
+      </div>
+      <div class="actions">
+        <button class="primary" id="bGpuApply">应用限频</button>
+        <button class="ghost" id="bGpuRelease">解除锁定</button>
+      </div>
+    </div>
+    <pre class="term" id="outGpu">点上方按钮查看输出。</pre>
+    <p class="hint">支持 devfreq max_freq、MTK GED <code>gpu_cust_upbound_freq</code> 与 gpufreqv2 多后端自动探测并回读校验。</p>
+  </div>
+  <div class="card">
+    <h2>档位联动</h2>
+    <div class="row"><i class="d ok"></i><div class="k">省电档</div><div class="v">GPU 限频 55%</div></div>
+    <div class="row"><i class="d ok"></i><div class="k">均衡档</div><div class="v">GPU 限频 85%（可在 config.cfg 调整）</div></div>
+    <div class="row"><i class="d ok"></i><div class="k">性能档</div><div class="v">满血 · 不限频</div></div>
+    <div class="row"><i class="d ok"></i><div class="k">自动档</div><div class="v">跟随场景</div></div>
+  </div>
+</main>
+
+<!-- ==================== 日志 ==================== -->
+<main class="page" id="pg-logs">
+  <div class="card">
+    <h2>日志查看</h2>
+    <div class="segment">
+      <button class="on" data-log="module" id="logTabModule">模块日志</button>
+      <button data-log="scene" id="logTabScene">场景日志</button>
+    </div>
+    <div class="logbar">
+      <button class="primary" id="bLogRefresh">刷新</button>
+      <button class="ghost" id="bLogCopy">复制</button>
+      <button class="ghost" id="bLogClear">清屏</button>
+      <button class="ghost" id="bLogSave">保存日志</button>
+      <label class="auto"><input type="checkbox" id="logAuto">自动刷新 5s</label>
+    </div>
+    <pre class="logview" id="logView"><span class="ph">点「刷新」加载日志。
+模块日志：参数写入/还原/回滚记录
+场景日志：档位自动切换记录</span></pre>
+    <p class="hint">日志为空时请确认设置页中「记录日志」已开启（默认关闭以省电）。</p>
+    <p class="hint" id="bridgeHint"></p>
+  </div>
+</main>
+
+<!-- ==================== 设置 ==================== -->
+<main class="page" id="pg-tools">
+  <div class="card">
+    <h2>夜间省电 <span class="rt" id="cfgHint" style="color:var(--ok)">已同步</span></h2>
+    <div class="switchrow">
+      <div class="k"><b>启用夜间省电</b>到点自动进省电档，起床自动恢复</div>
+      <button class="sw" id="swNight"></button>
+    </div>
+    <div class="field">
+      <label>开始</label>
+      <input type="time" id="tNightStart" value="23:30">
+      <span class="arrow">→</span>
+      <label style="flex:none">结束</label>
+      <input type="time" id="tNightEnd" value="07:00">
+    </div>
+    <p class="hint">支持跨零点（含 00:00 结束）。改完点下方保存条即可，无需重启。</p>
+  </div>
+
+  <div class="card">
+    <h2>省电与游戏触发</h2>
+    <div class="field">
+      <label>低电量自动省电</label>
+      <input class="numin" type="number" id="nLowBatt" min="5" max="50" step="5" value="20">
+      <span class="fv">%</span>
+    </div>
+    <div class="switchrow">
+      <div class="k"><b>息屏自动省电</b>一熄屏就进省电档</div>
+      <button class="sw" id="swScreenOff"></button>
+    </div>
+    <div class="switchrow">
+      <div class="k"><b>息屏轻量 Doze 维护</b>息屏未充电时每 2 小时推进一次 Doze</div>
+      <button class="sw" id="swMaint"></button>
+    </div>
+    <div class="switchrow">
+      <div class="k"><b>游戏自动加速</b>前台游戏自动切性能档</div>
+      <button class="sw" id="swGame"></button>
+    </div>
+    <div class="field">
+      <label>游戏防掉档时长</label>
+      <input class="numin" type="number" id="nSticky" min="0" max="300" step="15" value="120">
+      <span class="fv">秒</span>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>充电温控与日志</h2>
+    <div class="field">
+      <label>充电时档位</label>
+      <select id="selCharge" style="min-width:88px">
+        <option value="balanced">均衡</option>
+        <option value="powersave">省电</option>
+        <option value="performance">性能</option>
+      </select>
+    </div>
+    <div class="field">
+      <label>充电电池过热降档</label>
+      <input class="numin" type="number" id="nChgTherm" min="0" max="55" step="1" value="46">
+      <span class="fv">°C</span>
+    </div>
+    <div class="switchrow">
+      <div class="k"><b>记录日志</b>排查问题时开启，平时建议关</div>
+      <button class="sw" id="swLog"></button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>维护工具与个性化</h2>
+    <div class="switchrow">
+      <div class="k"><b>深色模式</b>切换界面深浅色主题</div>
+      <button class="sw" id="swTheme"></button>
+    </div>
+    <div class="actions" style="margin-top:10px">
+      <button class="ghost" id="bReload">重载配置</button>
+      <button class="ghost" id="bDoctor">自检（只读）</button>
+    </div>
+    <div class="actions" style="margin-top:8px">
+      <button class="ghost" id="bExportCfg">复制配置备份</button>
+      <button class="ghost danger" id="bRestore">还原全部改动</button>
+    </div>
+    <pre class="term" id="out">点上方按钮查看输出。</pre>
+    <div style="margin-top:10px">
+      <span class="tag">v2.0.14</span>
+      <span class="tag">作者：酷安@神策ovo</span>
+      <span class="tag">KernelSU / Magisk / APatch</span>
+      <span class="tag">rothko / 天玑 9300+</span>
+    </div>
+  </div>
+</main>
+
+<!-- 悬浮保存条 -->
+<div class="savebar" id="saveBar">
+  <div class="sb-txt"><b>有未保存的修改</b><span id="saveList"></span></div>
+  <button class="ghost" id="bDiscard">放弃</button>
+  <button class="primary" id="bSaveAll">保存</button>
+</div>
+
+<!-- ==================== 底栏 ==================== -->
+<nav class="tabbar">
+  <button class="tab-item on" data-pg="status">
+    <span class="ic"><span class="ib">
+      <svg viewBox="0 0 24 24"><path d="M10.1 20v-5.6h3.8V20h4.2v-8.3h2.13a.8.8 0 0 0 .55-1.4L12.27 3.6a.8.8 0 0 0-1.06 0l-8.45 7.4a.8.8 0 0 0 .55 1.4H5.9V20z"/></svg>
+      <i class="badge red" id="badgeLock" style="display:none">1</i>
+    </span></span>
+    状态
+  </button>
+  <button class="tab-item" data-pg="apps">
+    <span class="ic"><span class="ib">
+      <svg viewBox="0 0 24 24"><path d="M4 4h7v7H4V4zm9 0h7v7h-7V4zM4 13h7v7H4v-7zm9 0h7v7h-7v-7z"/></svg>
+    </span></span>
+    应用
+  </button>
+  <button class="tab-item" data-pg="gpu">
+    <span class="ic"><span class="ib">
+      <svg viewBox="0 0 24 24"><path fill-rule="evenodd" clip-rule="evenodd" d="M8.2 8.2h7.6v7.6H8.2zM9.5 2.6h1.7v3.4H9.5zm3.3 0h1.7v3.4h-1.7zM9.5 18h1.7v3.4H9.5zm3.3 0h1.7v3.4h-1.7zM2.6 9.5h3.4v1.7H2.6zm0 3.3h3.4v1.7H2.6zM18 9.5h3.4v1.7H18zm0 3.3h3.4v1.7H18z"/></svg>
+    </span></span>
+    GPU
+  </button>
+  <button class="tab-item" data-pg="logs">
+    <span class="ic"><span class="ib">
+      <svg viewBox="0 0 24 24"><path fill-rule="evenodd" clip-rule="evenodd" d="M14 3.2H7A1.8 1.8 0 0 0 5.2 5v14A1.8 1.8 0 0 0 7 20.8h10a1.8 1.8 0 0 0 1.8-1.8V8zM14.2 6.1V7.8h1.7zM9.3 12.3h5.4v1.5H9.3zm0 3.6h5.4v1.5H9.3z"/></svg>
+      <i class="badge blue" id="badgeLog" style="display:none">0</i>
+    </span></span>
+    日志
+  </button>
+  <button class="tab-item" data-pg="tools">
+    <span class="ic"><span class="ib">
+      <svg viewBox="0 0 24 24"><path fill-rule="evenodd" clip-rule="evenodd" d="M13.9 2.6h-3.8l-.35 2.2a7.6 7.6 0 0 0-1.9 1.1l-2.1-.9-1.9 3.3 1.7 1.5a7.7 7.7 0 0 0 0 2.2l-1.7 1.5 1.9 3.3 2.1-.9c.58.45 1.22.82 1.9 1.1l.35 2.2h3.8l.35-2.2a7.6 7.6 0 0 0 1.9-1.1l2.1.9 1.9-3.3-1.7-1.5a7.7 7.7 0 0 0 0-2.2l1.7-1.5-1.9-3.3-2.1.9a7.6 7.6 0 0 0-1.9-1.1zM12 8.7a3.3 3.3 0 1 1 0 6.6 3.3 3.3 0 0 1 0-6.6z"/></svg>
+    </span></span>
+    设置
+  </button>
+</nav>
+
+<script>
+var CTL = 'sh /data/adb/modules/k70u_smartgov/bin/ctl.sh ';
+var bridge = window.ksu || window.KernelSU || window.KsuJSI || null;
+var bridgeOK = !!(bridge && typeof bridge.exec === 'function');
+
+function exec(cmd, opts) {
+  if (!bridgeOK) return Promise.reject(new Error('NO_BRIDGE'));
+  var budget = (opts && opts.timeout) || 9000;
+  return new Promise(function (resolve, reject) {
+    var cb = '_k70u_' + Math.random().toString(36).slice(2);
+    var done = false, timer = null, tried2 = false;
+    function cleanup() { if (timer) clearTimeout(timer); try { delete window[cb]; } catch (e) {} }
+    function finish(res) { if (done) return; done = true; cleanup(); resolve(res); }
+    window[cb] = function (a, b, c) {
+      if (a && typeof a === 'object') return finish(a);
+      if (typeof a === 'string' && b === undefined && c === undefined) {
+        try { return finish(JSON.parse(a)); } catch (e) { return finish({ errno: 0, stdout: a, stderr: '' }); }
+      }
+      finish({ errno: Number(a) || 0, stdout: b || '', stderr: c || '' });
+    };
+    function retryOrFail() {
+      if (timer) { clearTimeout(timer); timer = null; }
+      if (!tried2) {
+        tried2 = true;
+        try { bridge.exec(cmd, cb); } catch (e) { cleanup(); return reject(e); }
+        timer = setTimeout(function () { cleanup(); reject(new Error('TIMEOUT')); }, budget);
+        return;
+      }
+      cleanup();
+      reject(new Error('TIMEOUT'));
+    }
+    try {
+      var r = bridge.exec(cmd, '{}', cb);
+      if (r && typeof r.then === 'function') {
+        timer = setTimeout(function () { cleanup(); reject(new Error('TIMEOUT')); }, budget);
+        r.then(function (x) { finish(typeof x === 'string' ? { errno: 0, stdout: x } : x); },
+               function (e) { cleanup(); reject(e); });
+        return;
+      }
+      if (typeof r === 'string' && r.length) return finish({ errno: 0, stdout: r, stderr: '' });
+    } catch (e) { cleanup(); return reject(e); }
+    timer = setTimeout(retryOrFail, 2200);
+  });
+}
+
+function out(t) { var el = document.getElementById('out'); if (el) el.textContent = t || '(无输出)'; }
+function outGpu(t) { var el = document.getElementById('outGpu'); if (el) el.textContent = t || '(无输出)'; }
+function toast(t) { try { if (bridge && bridge.toast) bridge.toast(t); } catch (e) {} }
+function copyText(txt) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    return navigator.clipboard.writeText(txt).then(function () { toast('已复制'); }).catch(fallback);
+  }
+  fallback();
+  function fallback() {
+    try {
+      var ta = document.createElement('textarea');
+      ta.value = txt; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      var ok = document.execCommand('copy');
+      document.body.removeChild(ta);
+      toast(ok ? '已复制' : '复制失败');
+    } catch (e) { toast('复制失败'); }
+  }
+}
+
+/* ---------- 本地偏好 ---------- */
+function pref(k, d) { try { var v = localStorage.getItem('k70u_' + k); return v === null ? d : v; } catch (e) { return d; } }
+function prefSet(k, v) { try { localStorage.setItem('k70u_' + k, v); } catch (e) {} }
+function applyTheme(mode) {
+  var html = document.documentElement;
+  if (mode === 'dark' || mode === 'light') html.dataset.theme = mode;
+  else delete html.dataset.theme;
+  var sw = document.getElementById('swTheme');
+  if (sw) sw.classList.toggle('on', mode === 'dark' || (mode !== 'light' &&
+    window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches));
+}
+var themeMode = pref('theme', 'auto');
+applyTheme(themeMode);
+document.getElementById('swTheme').onclick = function () {
+  var darkNow = this.classList.contains('on');
+  themeMode = darkNow ? 'light' : 'dark';
+  prefSet('theme', themeMode);
+  applyTheme(themeMode);
+  toast(darkNow ? '已切换到浅色' : '已切换到深色');
+};
+
+/* ---------- 底栏切页 ---------- */
+Array.prototype.forEach.call(document.querySelectorAll('.tab-item'), function (btn) {
+  btn.onclick = function () {
+    if (btn.classList.contains('on')) return;   // 已在当前页，避免重复加载卡顿
+    Array.prototype.forEach.call(document.querySelectorAll('.tab-item'), function (b) { b.classList.remove('on'); });
+    Array.prototype.forEach.call(document.querySelectorAll('.page'), function (p) { p.classList.remove('on'); });
+    btn.classList.add('on');
+    var pg = document.getElementById('pg-' + btn.dataset.pg);
+    if (pg) pg.classList.add('on');
+    window.scrollTo(0, 0);   // 立即回顶，不用平滑滚动动画
+    if (btn.dataset.pg !== 'tools') {
+      document.getElementById('saveBar').classList.remove('on');
+    }
+    // 数据加载延后到首帧渲染之后，切页动画不被阻塞
+    requestAnimationFrame(function () { setTimeout(function () {
+      if (btn.dataset.pg === 'logs') loadLog();
+      if (btn.dataset.pg === 'status' && bridgeOK) loadStatus();
+      if (btn.dataset.pg === 'apps' && bridgeOK) loadAppsPage();
+      if (btn.dataset.pg === 'gpu' && bridgeOK) gpuStatus();
+      if (btn.dataset.pg === 'tools') {
+        if (bridgeOK && !diffKeys().length) loadCfgPage();
+        refreshDirty();
+      }
+    }, 0); });
+  };
+});
+
+function lines(s) { return (s || '').split('\n'); }
+function paintDot(id, state) {
+  var el = document.getElementById(id);
+  if (!el) return;
+  el.className = 'd ' + (state || '');
+}
+
+/* ---------- 温度趋势折线图 ---------- */
+var tempHist = [];
+function drawSpark(cpuT, battT) {
+  tempHist.push({ c: cpuT || 0, b: battT || 0 });
+  if (tempHist.length > 24) tempHist.shift();
+  document.getElementById('sparkVal').textContent = 'CPU ' + cpuT + '°C · 电池 ' + battT + '°C';
+  var svg = document.getElementById('sparkSvg');
+  if (!svg || tempHist.length < 2) return;
+  var w = 300, h = 56, pad = 6;
+  var maxT = 85, minT = 20;
+  function pts(key) {
+    return tempHist.map(function (it, idx) {
+      var x = (idx / (tempHist.length - 1)) * w;
+      var v = Math.min(maxT, Math.max(minT, it[key]));
+      var y = h - pad - ((v - minT) / (maxT - minT)) * (h - pad * 2);
+      return x.toFixed(1) + ',' + y.toFixed(1);
+    }).join(' ');
+  }
+  svg.innerHTML =
+    '<polyline fill="none" stroke="var(--ok)" stroke-width="1.8" stroke-dasharray="3,2" points="' + pts('b') + '"/>' +
+    '<polyline fill="none" stroke="var(--accent)" stroke-width="2.2" points="' + pts('c') + '"/>';
+}
+
+/* ---------- 遥测与状态 ---------- */
+var lastFgPkg = '';
+var PROF_CN = { auto: '自动', balanced: '均衡', powersave: '省电', performance: '性能' };
+function profCn(k) { return PROF_CN[k] || k || '—'; }
+function fgCn(v) { return (!v || v === 'none') ? '无' : v; }
+function escHtml(s) {
+  return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+function isValidPkg(pkg) {
+  return /^[A-Za-z0-9._-]+$/.test(pkg || '');
+}
+function loadStatus() {
+  return exec(CTL + 'telemetry').then(function (r) {
+    var d;
+    try { d = JSON.parse(r.stdout || '{}'); } catch (e) { throw new Error('遥测数据解析失败'); }
+    var prof = d.profile || 'balanced';
+    var locked = d.locked && d.locked !== 'auto';
+    lastFgPkg = (d.foreground && d.foreground !== 'none') ? d.foreground : '';
+
+    document.getElementById('s_profile').textContent = profCn(prof);
+    document.getElementById('s_enabled').textContent = d.enabled ? '启用' : '已停用';
+    document.getElementById('s_source').textContent = locked ? ('配置锁定 · ' + profCn(d.locked)) : '场景守护（自动）';
+    document.getElementById('s_batt').textContent = (d.screen || '—') + ' / ' + d.battery + '% (' + (d.charging || '—') + ')';
+    document.getElementById('s_temp').textContent = 'CPU ' + d.temp_cpu + '°C / 电池 ' + d.temp_batt + '°C';
+    document.getElementById('s_fg').textContent = fgCn(d.foreground);
+    document.getElementById('s_daemon').textContent = d.daemon_pid ? ('运行中 PID ' + d.daemon_pid) : '未运行';
+    document.getElementById('s_gpu').textContent = d.gpu_brief || '未锁定';
+    document.getElementById('s_hold').textContent = d.game_hold > 0 ? (d.game_hold + ' 秒') : '未激活';
+
+    paintDot('d_profile', d.enabled ? 'ok' : 'bad');
+    paintDot('d_enabled', d.enabled ? 'ok' : 'bad');
+    paintDot('d_source', locked ? 'warn' : 'ok');
+    paintDot('d_batt', 'ok');
+    paintDot('d_temp', d.temp_cpu >= 72 ? 'bad' : (d.temp_batt >= 42 ? 'warn' : 'ok'));
+    paintDot('d_fg', lastFgPkg ? 'ok' : 'warn');
+    paintDot('d_daemon', d.daemon_pid ? 'ok' : 'bad');
+    paintDot('d_gpu', 'ok');
+    paintDot('d_hold', d.game_hold > 0 ? 'ok' : 'warn');
+
+    var pw = d.power_mw ? (d.power_mw / 1000).toFixed(1) + 'W' : '—';
+    document.getElementById('bigMode').textContent = profCn(prof);
+    document.getElementById('bigSub').textContent = (d.enabled ? '运行中' : '已停用') + ' · 前台 ' + fgCn(d.foreground);
+    document.getElementById('chipBatt').textContent = '🔋 ' + d.battery + '%';
+    document.getElementById('chipTemp').textContent = '🌡 ' + d.temp_cpu + '°C / ' + d.temp_batt + '°C';
+    document.getElementById('chipPower').textContent = '⚡ ' + pw;
+    document.getElementById('chipDaemon').textContent = d.daemon_pid ? ('🛡 PID ' + d.daemon_pid) : '🛡 未运行';
+
+    var warn = document.getElementById('lockWarn');
+    var bLock = document.getElementById('badgeLock');
+    if (locked) {
+      document.getElementById('lockName').textContent = profCn(d.locked);
+      warn.style.display = 'block';
+      if (bLock) bLock.style.display = 'flex';
+    } else {
+      warn.style.display = 'none';
+      if (bLock) bLock.style.display = 'none';
+    }
+
+    var badge = document.getElementById('heroBadge');
+    badge.innerHTML = '<i class="dot"></i>' + profCn(prof) + (locked ? ' · 已锁定' : ' · 自动');
+    badge.classList.add('live');
+
+    var activeTile = d.locked || 'auto';
+    ['auto', 'balanced', 'powersave', 'performance'].forEach(function (k) {
+      document.getElementById('p_' + k).classList.toggle('on', activeTile === k);
+    });
+
+    // 渲染三簇 CPU 频率条
+    var names = ['小核簇 (A720)', '中核簇 (A720)', '大核簇 (X4)'];
+    var html = '';
+    (d.clusters || []).forEach(function (c, i) {
+      var curM = Math.round((c.cur || 0) / 1000);
+      var maxM = Math.round((c.scale_max || 0) / 1000);
+      var hwM = Math.round((c.hw_max || 1) / 1000);
+      var pct = Math.min(100, Math.max(2, Math.round((curM / hwM) * 100)));
+      var label = names[i] || c.id;
+      html += '<div class="meter"><div class="meter-hd"><b>' + label + ' [' + (c.gov || '') + ']</b>' +
+              '<span>' + curM + ' / 上限 ' + maxM + ' MHz</span></div>' +
+              '<div class="bar-track"><div class="bar-fill" style="width:' + pct + '%"></div></div></div>';
+    });
+    if (html) document.getElementById('clusterMeters').innerHTML = html;
+
+    var gCur = d.gpu_cur || 0;
+    var gRef = d.gpu_ref || 1300;
+    var gPct = Math.min(100, Math.max(2, Math.round((gCur / gRef) * 100)));
+    document.getElementById('gpuMeterTxt').textContent = gCur + ' MHz' + (d.gpu_lock ? (' / 锁定 ' + d.gpu_lock + ' MHz') : ' / 自动');
+    document.getElementById('gpuMeterBar').style.width = gPct + '%';
+
+    drawSpark(d.temp_cpu, d.temp_batt);
+    if (document.getElementById('appFgPkg')) document.getElementById('appFgPkg').textContent = lastFgPkg || '未知';
+  });
+}
+
+function setProfile(p) {
+  exec(CTL + p).then(function (r) {
+    out(r.stdout || '已切换');
+    toast('已切换到 ' + p);
+    loadStatus();
+  }).catch(function (e) { toast('失败：' + e.message); });
+}
+
+['auto', 'balanced', 'powersave', 'performance'].forEach(function (k) {
+  document.getElementById('p_' + k).onclick = function () { setProfile(k); };
+});
+document.getElementById('bRefresh').onclick = function () {
+  if (!bridgeOK) return;
+  loadStatus().catch(function (e) { toast('刷新失败：' + e.message); });
+};
+
+/* ---------- 实时刷新 ---------- */
+var liveTimer = null;
+var selIv = document.getElementById('liveInterval');
+function setLiveIv(ms) {
+  if (liveTimer) { clearInterval(liveTimer); liveTimer = null; }
+  ms = parseInt(ms, 10) || 0;
+  if (ms > 0 && bridgeOK) liveTimer = setInterval(function () { loadStatus(); }, ms);
+  selIv.value = String(ms);
+  prefSet('live_ms', String(ms));
+}
+selIv.onchange = function () { setLiveIv(this.value); };
+setLiveIv(pref('live_ms', '0'));
+
+/* ---------- 分应用策略页 ---------- */
+function loadAppsPage() {
+  loadStatus().catch(function () {});
+  exec(CTL + 'apps list').then(function (r) {
+    var ls = lines(r.stdout).filter(function (l) { return l.indexOf('=') > 0; });
+    document.getElementById('appRuleCount').textContent = ls.length + ' 项';
+    var box = document.getElementById('appRuleList');
+    if (!ls.length) {
+      box.innerHTML = '<p class="hint" style="margin:0">暂无独立规则（内置 GAME_PKGS 仍自动生效）。</p>';
+      return;
+    }
+    var mText = { performance: '性能', balanced: '均衡', powersave: '省电' };
+    box.innerHTML = ls.map(function (l) {
+      var idx = l.indexOf('=');
+      var pkg = l.slice(0, idx).trim();
+      var mode = l.slice(idx + 1).trim();
+      var safePkg = escHtml(pkg);
+      var safeMode = escHtml(mode);
+      return '<div class="app-item"><div class="app-pkg">' + safePkg + '</div>' +
+             '<span class="pill-tag ' + safeMode + '">' + escHtml(mText[mode] || mode) + '</span>' +
+             '<button class="ghost mini-btn danger" data-del="' + safePkg + '">移除</button></div>';
+    }).join('');
+    Array.prototype.forEach.call(box.querySelectorAll('[data-del]'), function (b) {
+      b.onclick = function () {
+        if (!isValidPkg(b.dataset.del)) { toast('无效包名'); return; }
+        exec(CTL + 'apps del ' + b.dataset.del).then(function () { toast('已移除'); loadAppsPage(); });
+      };
+    });
+  });
+}
+
+function addAppRule(pkg, mode) {
+  pkg = (pkg || '').trim();
+  if (!pkg) { toast('请输入包名'); return; }
+  if (!isValidPkg(pkg)) { toast('包名格式无效'); return; }
+  exec(CTL + 'apps set ' + pkg + ' ' + mode).then(function () {
+    toast('已保存：' + pkg + ' -> ' + mode);
+    loadAppsPage();
+  }).catch(function (e) { toast('失败：' + e.message); });
+}
+
+document.getElementById('bAddApp').onclick = function () {
+  addAppRule(document.getElementById('inPkg').value, document.getElementById('selAppMode').value);
+};
+document.getElementById('bFgPerf').onclick = function () { addAppRule(lastFgPkg, 'performance'); };
+document.getElementById('bFgBal').onclick = function () { addAppRule(lastFgPkg, 'balanced'); };
+document.getElementById('bFgSave').onclick = function () { addAppRule(lastFgPkg, 'powersave'); };
+
+var allPkgs = [];
+function renderInstalled(filter) {
+  var q = (filter || '').toLowerCase().trim();
+  var list = allPkgs.filter(function (p) { return !q || p.toLowerCase().indexOf(q) >= 0; }).slice(0, 60);
+  var box = document.getElementById('installedList');
+  box.innerHTML = list.map(function (p) {
+    var sp = escHtml(p);
+    return '<div class="app-item"><div class="app-pkg">' + sp + '</div>' +
+           '<button class="ghost mini-btn" data-pick="' + sp + '">填入</button></div>';
+  }).join('') || '<p class="hint" style="margin:4px 0">无匹配包名</p>';
+  Array.prototype.forEach.call(box.querySelectorAll('[data-pick]'), function (b) {
+    b.onclick = function () { document.getElementById('inPkg').value = b.dataset.pick; };
+  });
+}
+document.getElementById('bLoadPkgs').onclick = function () {
+  toast('读取应用列表中…');
+  exec(CTL + 'apps pkgs', { timeout: 15000 }).then(function (r) {
+    allPkgs = lines(r.stdout).map(function (s) { return s.trim(); }).filter(Boolean);
+    renderInstalled(document.getElementById('inAppSearch').value);
+    toast('已加载 ' + allPkgs.length + ' 个应用');
+  }).catch(function (e) { toast('读取失败：' + e.message); });
+};
+document.getElementById('inAppSearch').oninput = function () {
+  if (allPkgs.length) renderInstalled(this.value);
+};
+
+/* ---------- 日志页 ---------- */
+var logKind = 'module', logTimer = null;
+Array.prototype.forEach.call(document.querySelectorAll('.segment button'), function (btn) {
+  btn.onclick = function () {
+    Array.prototype.forEach.call(document.querySelectorAll('.segment button'), function (b) { b.classList.remove('on'); });
+    btn.classList.add('on');
+    logKind = btn.dataset.log;
+    loadLog();
+  };
+});
+function logWrite(t, isErr) {
+  var el = document.getElementById('logView');
+  el.classList.remove('ph');
+  el.textContent = t || (isErr ? ('加载失败：' + isErr) : '(空)');
+  el.scrollTop = el.scrollHeight;
+}
+function loadLog() {
+  if (!bridgeOK) { logWrite('无 WebUI 执行权限，请用终端执行：\n' + CTL + 'log ' + logKind, 'NO_BRIDGE'); return Promise.resolve(); }
+  logWrite('加载中…');
+  return exec(CTL + 'log ' + logKind, { timeout: 15000 }).then(function (r) {
+    var txt = r.stdout || '（日志为空，LOG_ENABLE=0 时不写日志）';
+    logWrite(txt);
+    var n = lines(txt).filter(function (l) { return l.trim(); }).length;
+    var b = document.getElementById('badgeLog');
+    if (b) {
+      if (r.stdout && n > 0) { b.textContent = n > 99 ? '99+' : String(n); b.style.display = 'flex'; }
+      else b.style.display = 'none';
+    }
+  }).catch(function (e) { logWrite('', e.message); });
+}
+document.getElementById('bLogRefresh').onclick = loadLog;
+document.getElementById('bLogClear').onclick = function () {
+  var el = document.getElementById('logView');
+  el.textContent = '（已清屏，点「刷新」重新加载）';
+  el.classList.add('ph');
+};
+document.getElementById('bLogCopy').onclick = function () { copyText(document.getElementById('logView').textContent || ''); };
+document.getElementById('bLogSave').onclick = function () {
+  if (!bridgeOK) { toast('无 WebUI 执行权限，请用终端执行：' + CTL + 'dumplog'); return; }
+  toast('正在导出诊断日志…');
+  exec(CTL + 'dumplog', { timeout: 30000 }).then(function (r) {
+    var out = (r.stdout || '').trim();
+    if (out.indexOf('已导出') >= 0) {
+      toast('已保存到手机存储，发给作者即可分析');
+      logWrite(out + '\n\n（诊断包含：模块日志+场景日志+状态+配置+温度+频率+进程，直接把这个文件发给作者）');
+    } else {
+      toast('导出失败：' + (out || '未知错误'));
+    }
+  }).catch(function (e) { toast('导出失败：' + (e.message || e)); });
+};
+document.getElementById('logAuto').onchange = function () {
+  if (logTimer) { clearInterval(logTimer); logTimer = null; }
+  if (this.checked) { logTimer = setInterval(loadLog, 5000); toast('自动刷新已开启'); }
+  else toast('自动刷新已关闭');
+};
+
+/* ---------- GPU 滑块 ---------- */
+var gpuSlider = document.getElementById('gpuSlider');
+function gpuPaintPct(v) {
+  document.getElementById('gpuVal').textContent = v;
+  gpuSlider.style.setProperty('--pct', ((v - 10) / 90 * 100) + '%');
+  Array.prototype.forEach.call(document.querySelectorAll('#gpuPresets button'), function (b) {
+    b.classList.toggle('on', b.dataset.v === String(v));
+  });
+}
+gpuSlider.oninput = function () { gpuPaintPct(this.value); };
+Array.prototype.forEach.call(document.querySelectorAll('#gpuPresets button'), function (b) {
+  b.onclick = function () { gpuSlider.value = b.dataset.v; gpuPaintPct(b.dataset.v); };
+});
+function gpuStatus() {
+  exec(CTL + 'gpu status', { timeout: 20000 }).then(function (r) {
+    outGpu(r.stdout || '无输出');
+    var m = (r.stdout || '').match(/gpu_max=(\d+)/) || (r.stdout || '').match(/上限[:：]\s*(\d+)\s*MHz/);
+    document.getElementById('gpuCur').textContent = m ? ('当前上限：' + m[1] + ' MHz') : '当前上限：未锁定';
+  }).catch(function (e) { outGpu('失败：' + e.message); });
+}
+document.getElementById('bGpuApply').onclick = function () {
+  var v = gpuSlider.value;
+  outGpu('应用中：' + v + '% …');
+  exec(CTL + 'gpu pct ' + v, { timeout: 20000 }).then(function (r) {
+    outGpu(r.stdout || '已应用');
+    toast('GPU 已限至 ' + v + '%');
+    gpuStatus(); loadStatus();
+  }).catch(function (e) { outGpu('失败：' + e.message); });
+};
+document.getElementById('bGpuRelease').onclick = function () {
+  exec(CTL + 'gpu release').then(function (r) { outGpu(r.stdout || '已解除'); gpuStatus(); loadStatus(); })
+    .catch(function (e) { outGpu('失败：' + e.message); });
+};
+
+/* ---------- 设置页 ---------- */
+var cfgMap = {}, cfgSnap = {}, rawCfgTxt = '';
+function cfgParse(txt) {
+  rawCfgTxt = txt || '';
+  cfgMap = {};
+  lines(txt).forEach(function (l) {
+    var m = l.match(/^\s*([A-Z][A-Z0-9_]*)=(.*)$/);
+    if (m) cfgMap[m[1]] = m[2].trim();
+  });
+}
+function swSet(id, on) { document.getElementById(id).classList.toggle('on', !!on); }
+function swGet(id) { return document.getElementById(id).classList.contains('on') ? 1 : 0; }
+function hhmmShow(v) { v = String(v || '').padStart(4, '0'); return v.slice(0, 2) + ':' + v.slice(2); }
+function hhmmPack(v) { return String(v || '').replace(':', '').padStart(4, '0'); }
+
+function formValues() {
+  return {
+    NIGHT_ENABLE: String(swGet('swNight')),
+    NIGHT_START: hhmmPack(document.getElementById('tNightStart').value) || '2330',
+    NIGHT_END: hhmmPack(document.getElementById('tNightEnd').value) || '0700',
+    LOW_BATTERY: String(Math.min(50, Math.max(5, parseInt(document.getElementById('nLowBatt').value, 10) || 20))),
+    SCREEN_OFF_POWERSAVE: String(swGet('swScreenOff')),
+    SCREEN_OFF_MAINT: String(swGet('swMaint')),
+    GAME_BOOST: String(swGet('swGame')),
+    GAME_STICKY_S: String(Math.min(300, Math.max(0, parseInt(document.getElementById('nSticky').value, 10) || 0))),
+    CHARGE_PROFILE: document.getElementById('selCharge').value,
+    CHG_THERMAL_C: String(Math.min(55, Math.max(0, parseInt(document.getElementById('nChgTherm').value, 10) || 0))),
+    LOG_ENABLE: String(swGet('swLog'))
+  };
+}
+function fillForm() {
+  swSet('swNight', cfgMap.NIGHT_ENABLE !== '0');
+  document.getElementById('tNightStart').value = hhmmShow(cfgMap.NIGHT_START || 2330);
+  document.getElementById('tNightEnd').value = hhmmShow(cfgMap.NIGHT_END || 700);
+  document.getElementById('nLowBatt').value = parseInt(cfgMap.LOW_BATTERY, 10) || 20;
+  swSet('swScreenOff', cfgMap.SCREEN_OFF_POWERSAVE !== '0');
+  swSet('swMaint', cfgMap.SCREEN_OFF_MAINT === '1');
+  swSet('swGame', cfgMap.GAME_BOOST !== '0');
+  document.getElementById('nSticky').value = parseInt(cfgMap.GAME_STICKY_S, 10) || 120;
+  document.getElementById('selCharge').value = cfgMap.CHARGE_PROFILE || 'balanced';
+  document.getElementById('nChgTherm').value = cfgMap.CHG_THERMAL_C !== undefined ? (parseInt(cfgMap.CHG_THERMAL_C, 10) || 0) : 46;
+  swSet('swLog', cfgMap.LOG_ENABLE === '1');
+  cfgSnap = formValues();
+  refreshDirty();
+}
+var KEY_NAMES = {
+  NIGHT_ENABLE: '夜间开关', NIGHT_START: '开始时间', NIGHT_END: '结束时间',
+  LOW_BATTERY: '低电量', SCREEN_OFF_POWERSAVE: '息屏省电', SCREEN_OFF_MAINT: '息屏维护',
+  GAME_BOOST: '游戏加速', GAME_STICKY_S: '防掉档', CHARGE_PROFILE: '充电档位',
+  CHG_THERMAL_C: '充电温控', LOG_ENABLE: '日志'
+};
+function diffKeys() {
+  var now = formValues(), res = [];
+  Object.keys(now).forEach(function (k) { if (now[k] !== cfgSnap[k]) res.push(k); });
+  return res;
+}
+function refreshDirty() {
+  var d = diffKeys();
+  var bar = document.getElementById('saveBar');
+  var h = document.getElementById('cfgHint');
+  if (d.length) {
+    document.getElementById('saveList').textContent = d.map(function (k) { return KEY_NAMES[k] || k; }).join(' · ');
+    bar.classList.add('on');
+    if (h) { h.textContent = '未保存'; h.style.color = 'var(--warn)'; }
+  } else {
+    bar.classList.remove('on');
+    if (h) { h.textContent = '已同步'; h.style.color = 'var(--ok)'; }
+  }
+}
+function loadCfgPage() {
+  if (!bridgeOK) { fillForm(); return Promise.resolve(); }
+  return exec(CTL + 'config').then(function (r) { cfgParse(r.stdout || ''); fillForm(); })
+    .catch(function () { var h = document.getElementById('cfgHint'); if (h) { h.textContent = '读取失败'; h.style.color = 'var(--danger)'; } });
+}
+fillForm();
+
+document.getElementById('bSaveAll').onclick = function () {
+  var keys = diffKeys();
+  if (!keys.length) return;
+  var now = formValues();
+  saveCfgKeys(keys.map(function (k) { return [k, now[k]]; }), '设置');
+};
+document.getElementById('bDiscard').onclick = function () { fillForm(); toast('已放弃修改'); };
+function execChecked(cmd, opts) {
+  return exec(cmd, opts).then(function (r) {
+    if (!r || (r.errno !== undefined && Number(r.errno) !== 0) || (r.code !== undefined && Number(r.code) !== 0)) {
+      throw new Error((r && (r.stderr || r.stdout)) || ('命令执行失败：' + cmd));
+    }
+    return r;
+  });
+}
+function parseConfigOutput(output) {
+  var parsed = {};
+  lines(output).forEach(function (line) {
+    var m = line.match(/^\s*([A-Z][A-Z0-9_]*)=(.*)$/);
+    if (m) parsed[m[1]] = m[2].trim();
+  });
+  return parsed;
+}
+function saveCfgKeys(pairs, label) {
+  if (!bridgeOK) { toast('无 Root 执行权限，未保存'); return; }
+  var h = document.getElementById('cfgHint');
+  if (h) { h.textContent = '保存中…'; h.style.color = 'var(--warn)'; }
+  var chain = Promise.resolve();
+  pairs.forEach(function (pair) {
+    chain = chain.then(function () {
+      return execChecked(CTL + 'set ' + pair[0] + ' ' + pair[1]);
+    });
+  });
+  chain.then(function () {
+    return execChecked(CTL + 'reload', { timeout: 20000 });
+  }).then(function () {
+    return execChecked(CTL + 'config').then(function (r) {
+      var actual = parseConfigOutput(r.stdout || '');
+      pairs.forEach(function (pair) {
+        if (actual[pair[0]] !== String(pair[1])) {
+          throw new Error('配置回读不一致：' + pair[0] + '（期望 ' + pair[1] + '，实际 ' + (actual[pair[0]] === undefined ? '缺失' : actual[pair[0]]) + '）');
+        }
+      });
+      cfgMap = actual;
+    });
+  }).then(function () {
+    fillForm();
+    if (h) { h.textContent = '已保存并验证'; h.style.color = 'var(--ok)'; }
+    toast(label + '已保存，配置回读验证通过');
+    loadStatus();
+  }).catch(function (e) {
+    if (h) { h.textContent = '保存失败，未确认生效'; h.style.color = 'var(--danger)'; }
+    toast('保存失败：' + (e && e.message ? e.message : String(e)));
+    loadCfgPage();
+  });
+}
+
+['tNightStart', 'tNightEnd', 'nLowBatt', 'nSticky', 'selCharge', 'nChgTherm'].forEach(function (id) {
+  document.getElementById(id).addEventListener('input', refreshDirty);
+  document.getElementById(id).addEventListener('change', refreshDirty);
+});
+['swNight', 'swScreenOff', 'swMaint', 'swGame', 'swLog'].forEach(function (id) {
+  document.getElementById(id).onclick = function () { this.classList.toggle('on'); refreshDirty(); };
+});
+
+document.getElementById('bReload').onclick = function () {
+  exec(CTL + 'reload').then(function (r) { out(r.stdout || '已重载'); loadStatus(); }).catch(function (e) { out('失败：' + e.message); });
+};
+document.getElementById('bDoctor').onclick = function () {
+  out('自检中（只读）…');
+  exec(CTL + 'doctor', { timeout: 25000 }).then(function (r) { out(r.stdout || '无输出'); }).catch(function (e) { out('失败：' + e.message); });
+};
+document.getElementById('bRestore').onclick = function () {
+  exec(CTL + 'restore').then(function (r) { out(r.stdout || '已还原'); loadStatus(); }).catch(function (e) { out('失败：' + e.message); });
+};
+document.getElementById('bExportCfg').onclick = function () {
+  if (!bridgeOK) return;
+  exec(CTL + 'config').then(function (r) { copyText(r.stdout || ''); });
+};
+
+function showUnavailable() {
+  var h = document.getElementById('bridgeHint');
+  if (h) h.innerHTML = '当前管理器未提供 WebUI shell 接口，页面只能展示信息。请用终端执行 <code>ctl.sh status / cycle / restore</code>。';
+  var badge = document.getElementById('heroBadge');
+  badge.innerHTML = '<i class="dot"></i>WebUI 只读';
+  document.getElementById('bigMode').textContent = '只读模式';
+  document.getElementById('bigSub').textContent = '当前管理器未开放 shell 权限';
+  out('WebUI 无 root 执行权限。');
+  Array.prototype.forEach.call(document.querySelectorAll('.mode, .actions button, .segment button, .presets button, .savebar button, input, select'), function (b) {
+    if (b.id !== 'swTheme') b.disabled = true;
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('.switchrow .sw'), function (b) {
+    if (b.id !== 'swTheme') b.disabled = true;
+  });
+}
+
+if (!bridgeOK) showUnavailable();
+else loadStatus().catch(function (e) { out('状态读取失败：' + e.message); });
+</script>
+</body>
+</html>
